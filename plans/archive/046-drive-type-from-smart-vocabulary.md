@@ -26,7 +26,7 @@
 - **Depends on**: none (plan 042 is already merged; this corrects it)
 - **Category**: bug
 - **Planned at**: `b61be96`, 2026-08-04
-- **Issue**: https://github.com/FugginOld/Unraid-HBAviewer/issues/10
+- **Issue**: https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/10
 
 ## Why this matters
 

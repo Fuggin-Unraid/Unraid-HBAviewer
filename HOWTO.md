@@ -6,6 +6,7 @@ how it is built, see [ARCHITECTURE.md](ARCHITECTURE.md).
 - [Install](#install)
 - [First run](#first-run)
 - [Find the drive behind a failing PHY](#find-the-drive-behind-a-failing-phy)
+- [Diagnose](#diagnose)
 - [Map your drive bays](#map-your-drive-bays)
 - [Find a drive in the rack (Locate)](#find-a-drive-in-the-rack-locate)
 - [Set a PHY error baseline](#set-a-phy-error-baseline)
@@ -23,7 +24,7 @@ how it is built, see [ARCHITECTURE.md](ARCHITECTURE.md).
 **Plugins → Install Plugin**, paste:
 
 ```text
-https://raw.githubusercontent.com/FugginOld/Unraid-HBAviewer/main/hbaviewer.plg
+https://raw.githubusercontent.com/Fuggin-Unraid/Unraid-HBAviewer/main/hbaviewer.plg
 ```
 
 **SAS3 / SAS3.5 cards also need `storcli`** — it is Broadcom's proprietary CLI
@@ -81,6 +82,109 @@ Every one of those tables also carries the **`/dev` name** and **what Unraid
 calls the disk** (`Parity`, `Disk 1`, `Cache`), so a row here can be matched
 against the Main page without tracking `sdX` by eye. A dash in the Unraid column
 means the array does not use that drive.
+
+## Diagnose
+
+**Drives tab → Diagnose**, or **PHY Health tab → Diagnose** on a row that
+names a drive. Runs a read-only triage against that one physical drive and
+ends in a plain-language verdict: whether a fault sits in the drive's own
+media or on the SAS/SATA link to it.
+
+**Every operation is a read.** Preflight checks, a SMART snapshot, targeted
+SCSI VERIFY/READ against the ranges the kernel log already flagged (or, when
+nothing was flagged, a fixed spot-check of LBA 0:256), and a SMART short
+self-test — nothing here ever writes to the device. Repair *execution* is
+not in this release: the Verdict screen recommends next steps (move the
+drive, re-run under load, rebuild through Unraid's own array tools) but
+performs none of them, and the Repair screen shows evidence, not actions.
+
+**Not while parity or the mover is running.** A parity check, a rebuild, or a
+mover run competes with Diagnose for the same disks, so the engine skips its
+triage then. Every Diagnose button is disabled while one runs, with the reason
+as its tooltip and as a note on the page, and the server refuses a start too.
+The buttons on the Drives and PHY Health tabs are set when the table loads:
+press **Refresh** once the operation finishes. A run that still ends without a
+verdict (the operation started after you pressed the button) says so on the
+Live Job view rather than waiting.
+
+**The job outlives the tab.** Diagnose launches its engine as its own
+detached process; closing the browser tab, or the whole browser, does not
+stop it. While the Live Job view stays open, it resumes on its own after any
+connection drop — an automatic browser-level reconnect carries the last
+position back to the server, with no action needed from you. Reloading the
+page, or opening HBAviewer fresh, re-attaches the Live view to a running
+job and replays it from the start, so the surface map shows everything
+scanned before the reload (the elapsed-time readout restarts from the
+reload). That needs exactly one job running: with jobs on two or more
+drives at once, the header names them and the view attaches to none rather
+than pick one. The drive's badge in the sidebar drive list reads
+**SCANNING** until the job ends, then shows its verdict — but the sidebar row's
+**Diagnose** button always starts a *new* job, even on a drive with a
+finished verdict; it is not a link back to that result. The **Recent
+verdicts** card offers that instead, but only from within an already-open
+Verdict screen in the same page session — it does not survive a reload.
+
+**Cancel stops the whole job**, not just the script that launched it — it
+signals the entire process group, so an `sg_verify` or `sg_read` still
+holding the disk open is torn down along with it. **Pause only freezes the
+screen.** Phase 1 has no way to suspend a SCSI command mid-flight, so Pause
+stops the map, histogram and counters from redrawing and says so in the log
+("view paused — the job keeps running") instead of pretending the drive
+stopped being read.
+
+**A drive in standby is left asleep.** Diagnose never spins one up to test
+it — every SMART and log-page read passes `-n standby`, and a sleeping
+drive's row in the run is skipped rather than woken. A Diagnose that reaches
+a sleeping drive ends with a **"Left asleep — not tested"** result; spin the
+drive up first, then run Diagnose again. A drive whose power state smartctl
+cannot read (common behind USB bridges) is left alone the same way and ends
+with **"Power state unknown — not tested"** on every run.
+
+**The first run only establishes a baseline.** The counters a verdict is
+argued from (grown defects, uncorrected reads, non-medium errors, invalid
+DWORD, loss of sync) are compared against that disk's previous run, saved
+per disk. With no previous run there is nothing to compare against — run
+Diagnose again in a few hours for deltas that mean anything.
+
+**Uncorrected writes answer "why was this disk disabled".** Unraid disables
+a disk when a write to it fails, and a SAS drive keeps its own lifetime count
+of writes it could not complete. The Verdict screen's Counter movement card
+states that count ("lifetime uncorrected writes") even when the read-only test
+itself finds nothing. SATA drives keep no such count, so the card says nothing
+about it for them.
+
+**Repair shows evidence, not actions.** Every verdict that is not CLEAN
+carries a **Repair** button. For a disk Unraid has assigned — array, parity
+(including the second parity) or a pool — the Repair screen explains why
+direct sector repair is not offered — it bypasses parity or the pool's own
+redundancy — and lists the three safe options together: replace, rebuild
+onto itself, or keep in service and watch. They are options to weigh; the
+screen does not pick one. (Earlier releases gave parity, parity2 and
+pool disks the unassigned-disk advice on the Verdict screen, and grouped
+parity2 and pool disks as unassigned in the sidebar.) For an unassigned disk it lists the drive's
+**confirmed** failing ranges: 2048-block chunks where SCSI VERIFY failed —
+the drive could not read its own platters — on **two separate runs**. A
+range that failed only over the link (VERIFY clean, READ failed) never
+counts toward confirmation, because remapping it would retire a good sector
+and leave the cable, slot or HBA fault in place; those are counted in a
+line of their own instead. A chunk that stops failing keeps its row and its
+history. Nothing on the screen writes to the disk, and the only controls
+are navigation (Back to verdict) and the table's column sorting. A failed
+load shows its error under the Back button.
+
+A range's Start LBA identifies the region a defect was found in, for
+matching it across runs; it is not the exact bad block. Repair execution,
+when it comes, will locate the exact block with a fresh VERIFY first.
+
+The bad-range history is kept beside the baseline in `/tmp/hbaviewer/jobs/`
+(`sdX.badranges.tsv`), so a reboot starts it over — losing it only ever
+means "not confirmed yet". Every row is filed under the drive's own serial
+number, read from sysfs without waking the drive, so a drive that later
+takes over the same `sdX` name sees none of the previous drive's history.
+If an unassigned drive's serial cannot be read, its Repair screen says so and shows
+nothing. NVMe drives expose no such serial, so they record no bad-range
+evidence. The file's permissions follow the umask of the process that
+creates it, like the baseline file.
 
 ## Map your drive bays
 

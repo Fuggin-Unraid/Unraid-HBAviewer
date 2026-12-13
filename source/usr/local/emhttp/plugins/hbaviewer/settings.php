@@ -109,6 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_hbaviewer'])) {
         'PCIE_EXPECT_WIDTH' => $_POST['pcie_width'] ?? 0,
         'PCIE_EXPECT_GEN'   => $_POST['pcie_gen']   ?? 0,
         'TEMP_UNIT'         => ($_POST['temp_unit'] ?? 'c') === 'f' ? 1 : 0,
+        'DIAG_KEEP_RUNS'    => $_POST['diag_keep_runs'] ?? 14,
     ]);
     $cfg   = lsi_config_read();
     $saved = true;
@@ -393,6 +394,19 @@ foreach ($bands as $floor => $label) {
     </div>
 
     <div class="lu-s-card">
+      <h3>Diagnose</h3>
+      <div class="lu-s-row">
+        <div class="lu-s-label">
+          Diagnose runs kept per disk:
+          <small>How many completed Diagnose runs to keep for each disk. Older ones are removed when a new job starts. They live in RAM and are gone at reboot either way.</small>
+        </div>
+        <div class="lu-s-control">
+          <input type="number" name="diag_keep_runs" value="<?= (int)$cfg['DIAG_KEEP_RUNS'] ?>" min="1" max="90">
+        </div>
+      </div>
+    </div>
+
+    <div class="lu-s-card">
       <h3>Display Panels</h3>
       <p style="font-size:12px;color:var(--text);margin:0 0 14px">Temperature is always shown. Toggle additional panels below.</p>
 
@@ -459,7 +473,7 @@ foreach ($bands as $floor => $label) {
              Neither setting is persisted: both are per-download choices. */ ?>
     <div class="lu-s-card">
       <h3>Diagnostic Bundle</h3>
-      <p style="font-size:12px;color:var(--text);margin:0 0 14px">Collects everything needed to debug a controller problem &mdash; the raw storcli/lsiutil output, the sysfs state, and what HBAviewer made of both &mdash; into one archive you can attach to a <a class="lu-link" href="https://github.com/Fuggin/Unraid-HBAviewer/issues">GitHub issue</a>. Read-only: nothing is changed on your controller. Takes a few seconds.</p>
+      <p style="font-size:12px;color:var(--text);margin:0 0 14px">Collects everything needed to debug a controller problem &mdash; the raw storcli/lsiutil output, the sysfs state, and what HBAviewer made of both &mdash; into one archive you can attach to a <a class="lu-link" href="https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues">GitHub issue</a>. Read-only: nothing is changed on your controller. Takes a few seconds.</p>
       <label class="lu-toggle">
         <input type="checkbox" name="bundle_anon" checked>
         <span>Anonymise</span>

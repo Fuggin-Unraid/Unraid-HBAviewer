@@ -8,6 +8,15 @@
 # Regenerate goldens after an INTENTIONAL parser change:
 #   UPDATE=1 bash tests/run.sh
 cd "$(dirname "$0")" || exit 2
+
+# Never on the box (#26): drive_triage_test.sh would send real Unraid alerts,
+# the PHP tests rewrite the live plugin's /tmp state (hbav_health_c*.json), and
+# host state turns into failures that are not the code's. On the box, the
+# check is docs/install-verify.sh.
+if [ -e /etc/unraid-version ]; then
+    echo "refusing: this is an Unraid host; run docs/install-verify.sh here instead (#26)" >&2
+    exit 2
+fi
 P="../source/usr/local/emhttp/plugins/hbaviewer/scripts/parse"
 fail=0
 
@@ -64,6 +73,15 @@ check events-empty     events_empty.json     bash "$P/events.sh"       < fixture
 check events-table     events_table.json     bash "$P/events.sh"       < fixtures/hba_eventlog_table.txt
 check events-table-empty events_empty.json   bash "$P/events.sh"       < fixtures/events_table_empty.txt
 check drives-osmap     drives_osmap.txt      bash "$P/drives_osmap.sh" < fixtures/drives_hbaviewer.txt
+# /dev/kmsg, not dmesg line counts. sas_error_monitor.sh tracked new kernel
+# messages by counting lines, so once the ring buffer wrapped the count stopped
+# growing and every later medium error was silently missed. The sequence number
+# in field 2 is monotonic across a wrap and is the only cursor that survives it.
+check kmsg-medium  kmsg_medium.json  bash "$P/kmsg.sh"      < fixtures/kmsg_medium.txt
+# Resuming from a cursor: everything at or below it is already reported. The
+# MAXIMUM is unfiltered, or a quiet window would leave the cursor stuck.
+check kmsg-since   kmsg_since.json   bash "$P/kmsg.sh" 4807 < fixtures/kmsg_medium.txt
+check kmsg-empty   kmsg_empty.json   bash "$P/kmsg.sh"      < /dev/null
 check storcli-overview storcli_overview.json bash "$P/storcli_overview.sh" 80 < <(cat fixtures/storcli/overview_c0.txt fixtures/storcli/temp_c0.txt)
 # PCIe link + power state arrive as $4/$5/$6 from the composer (sysfs); storcli reports none
 check storcli-overview-pcie storcli_overview_pcie.json bash "$P/storcli_overview.sh" 80 0 "" "x8" "Gen3 (8.0 GT/s)" "Full" < <(cat fixtures/storcli/overview_c0.txt fixtures/storcli/temp_c0.txt)
@@ -511,6 +529,18 @@ else
 fi
 
 echo
+echo "=== diagnose JS runtime tests ==="
+if command -v node >/dev/null 2>&1; then
+    node diagnose_js_test.js; diagnose_js_fail=$?
+elif command -v docker >/dev/null 2>&1; then
+    MSYS_NO_PATHCONV=1 docker run --rm \
+        -v "$(cd .. && { pwd -W 2>/dev/null || pwd; }):/app" -w /app/tests \
+        node:20-alpine node diagnose_js_test.js; diagnose_js_fail=$?
+else
+    echo "SKIP  diagnose_view.js runtime tests (no node, no docker)"; diagnose_js_fail=0
+fi
+
+echo
 echo "=== bay map JS write-path tests ==="
 # Same local-then-docker fallback as the flash_view.js block above, and for the
 # same reason: Unraid has no node. The bay map is the one store that cannot be
@@ -583,6 +613,14 @@ echo "=== bundle coverage tests ==="
 bash bundle_coverage_test.sh; bundle_coverage_fail=$?
 
 echo
+echo "=== drive triage engine tests ==="
+bash drive_triage_test.sh; drive_triage_fail=$?
+
+echo
+echo "=== grown defect collector tests ==="
+bash get_defects_test.sh; get_defects_fail=$?
+
+echo
 echo "=== PHP tests ==="
 bash run_php.sh; php_fail=$?
 
@@ -604,7 +642,7 @@ done
 [ $nl_fail -eq 0 ] && echo "PASS  no golden carries a trailing newline"
 
 echo
-if [ $fail -eq 0 ] && [ $nl_fail -eq 0 ] && [ $flash_fail -eq 0 ] && [ $flash_js_fail -eq 0 ] && [ $baymap_js_fail -eq 0 ] && [ $sort_js_fail -eq 0 ] && [ $anon_fail -eq 0 ] && [ $read_smart_fail -eq 0 ] && [ $health_sh_fail -eq 0 ] && [ $drives_sysfs_fail -eq 0 ] && [ $topology_fail -eq 0 ] && [ $multiport_fail -eq 0 ] && [ $storcli_count_fail -eq 0 ] && [ $locate_sh_fail -eq 0 ] && [ $phys_json_fail -eq 0 ] && [ $bundle_coverage_fail -eq 0 ] && [ $collect_smart_fail -eq 0 ] && [ $php_fail -eq 0 ]; then
+if [ $fail -eq 0 ] && [ $nl_fail -eq 0 ] && [ $flash_fail -eq 0 ] && [ $flash_js_fail -eq 0 ] && [ $diagnose_js_fail -eq 0 ] && [ $baymap_js_fail -eq 0 ] && [ $sort_js_fail -eq 0 ] && [ $anon_fail -eq 0 ] && [ $read_smart_fail -eq 0 ] && [ $health_sh_fail -eq 0 ] && [ $drives_sysfs_fail -eq 0 ] && [ $topology_fail -eq 0 ] && [ $multiport_fail -eq 0 ] && [ $storcli_count_fail -eq 0 ] && [ $locate_sh_fail -eq 0 ] && [ $phys_json_fail -eq 0 ] && [ $bundle_coverage_fail -eq 0 ] && [ $collect_smart_fail -eq 0 ] && [ $drive_triage_fail -eq 0 ] && [ $get_defects_fail -eq 0 ] && [ $php_fail -eq 0 ]; then
     echo "--- all pass ---"; exit 0
 else
     echo "--- FAILURES ---"; exit 1

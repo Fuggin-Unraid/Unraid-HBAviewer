@@ -694,3 +694,65 @@
 .lu-perf-cell .cap { font-size: 10px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: baseline; }
 .lu-perf-cell .cap b { color: var(--text); font-weight: 600; font-size: 13px; font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .lu-perf-canvas { position: relative; height: 88px; }
+
+/* Diagnose — the surface map, the latency histogram and the phase pills.
+   Colour is the signal in the map, so the buckets are ordered light-to-dark
+   through the existing warn/crit ramp rather than through a new palette.
+   The map is also labelled with role=img and an aria-label, and every cell
+   carries a title, because a grid of coloured squares is not readable to a
+   screen reader and "the drive is fine" is not a thing to convey in hue only. */
+/* No display:block rule here on purpose: a <div> is block already, and an
+   author-origin display:block would beat the user-agent [hidden]{display:none}
+   rule regardless of specificity, silently defeating #diag-verdict's hidden
+   attribute the moment it's toggled. */
+.lu-diag-cols    { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+.lu-diag-pills   { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.lu-diag-pill    { font-size: 11px; padding: 2px 8px; border-radius: 10px;
+                   border: 1px solid var(--border); color: var(--text); }
+.lu-diag-pill.done   { opacity: .6; }
+.lu-diag-pill.active { border-color: var(--warn-text); color: var(--warn-text); font-weight: 600; }
+.lu-diag-pill.queued { opacity: .4; }
+.lu-diag-progress    { font-variant-numeric: tabular-nums; font-size: 12px; }
+.lu-diag-hotzone     { font-size: 12px; color: var(--warn-text); min-height: 1.2em; }
+.lu-diag-map     { display: flex; flex-wrap: wrap; gap: 1px; }
+.lu-diag-cell    { width: 8px; height: 8px; background: var(--border); }
+/* --good-text/--warn-text/--crit-text are contrast-tuned TEXT colours (see
+   tokens.css), not area fills -- using them directly as cell backgrounds
+   produced a vivid/pale-alternating ramp where the worse bucket of a pair
+   read as LESS severe. color-mix() builds an actual monotonic ramp from the
+   three raw tokens instead, same pattern already used elsewhere in this file
+   and in flash_view.php -- no new token invented. */
+.lu-b5    { background: var(--good); }
+.lu-b20   { background: color-mix(in srgb, var(--good) 55%, var(--warn)); }
+.lu-b50   { background: var(--warn); }
+.lu-b150  { background: color-mix(in srgb, var(--warn) 55%, var(--crit)); }
+.lu-b500  { background: var(--crit); }
+/* Mixed toward the black KEYWORD, not a token: --text and --bg are both
+   theme-bound (light on the white/azure themes, dark on black/gray/default),
+   so mixing crit toward either one flips the darkening direction depending on
+   which theme is active -- --bg looked right on this repo's dark default and
+   inverted the ramp again on the two light themes. --good/--warn/--crit are
+   the only theme-INVARIANT stops in this ramp (tokens.css literals), so the
+   darkening endpoint has to be invariant too. Relative luminance of the
+   result is lower than plain --crit in every theme, verified by computation,
+   not by picking a token that happened to look dark from one theme. */
+.lu-b500p { background: color-mix(in srgb, var(--crit) 75%, black); }
+.lu-bbad  { background: var(--crit-text); outline: 1px solid var(--text); }
+.lu-diag-hist    { display: flex; flex-direction: column; gap: 2px; margin-top: 8px;
+                   font-size: 11px; font-variant-numeric: tabular-nums; }
+.lu-diag-stream  { max-height: 320px; overflow-y: auto; font-family: monospace;
+                   font-size: 11px; white-space: pre-wrap; }
+.lu-diag-stream .lu-ok    { color: var(--good-text); }
+.lu-diag-stream .lu-warn  { color: var(--warn-text); }
+.lu-diag-stream .lu-crit  { color: var(--crit-text); }
+.lu-diag-stream .lu-muted { font-size: inherit; }
+.lu-diag-dot     { display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+                   background: var(--border); vertical-align: middle; margin-right: 6px; }
+.lu-diag-dot.running { background: var(--warn-text); }
+/* Reduced motion must preserve the signal, not remove it: the dot stops
+   pulsing and stays the running colour, rather than becoming indistinguishable
+   from the idle one. */
+@media (prefers-reduced-motion: no-preference) {
+    .lu-diag-dot.running { animation: lu-diag-pulse 1.6s ease-in-out infinite; }
+}
+@keyframes lu-diag-pulse { 50% { opacity: .35; } }

@@ -157,6 +157,19 @@ function phy_top_offenders(array $phys, array $deltas, array $drives, int $limit
             'rate_total' => $total,
             'rate'       => $d['rate'],
             'drive'      => phy_drive_label($drives, $p, $devBySerial),
+            /* The bare device name, for the Diagnose button. Separate from
+               'drive' on purpose: that one is a LABEL ("8:1 · /dev/sdf") built
+               for reading, and handing a label to an endpoint that validates
+               /^[a-z0-9]{2,32}$/ would refuse every row. Null, never a guess --
+               the value becomes an argument to a script running as root. */
+            'dev'        => (function () use ($drives, $p, $devBySerial): ?string {
+                $d = phy_drive($drives, $p);
+                if ($d === null) return null;
+                $n = drive_dev_name($d, $devBySerial);
+                if ($n === null) return null;
+                $bare = (string) preg_replace('~^/dev/~', '', $n);
+                return preg_match('/^[a-z0-9]{2,32}\z/', $bare) ? $bare : null;
+            })(),
         ];
     }
     usort($rows, fn($a, $b) => $a['rate_total'] === $b['rate_total']
@@ -170,14 +183,18 @@ function phy_top_offenders(array $phys, array $deltas, array $drives, int $limit
    the decoded `drives` payload (the same shape $data carries), added last and
    defaulting to empty so every existing caller still renders exactly what it
    rendered before this plan. */
-function renderPhyTables(array $data, array $baselines = [], ?int $now = null, ?int $uptime = null, array $drives = [], array $devBySerial = [], array $roles = [], array $udMounts = []): string {
+function renderPhyTables(array $data, array $baselines = [], ?int $now = null, ?int $uptime = null, array $drives = [], array $devBySerial = [], array $roles = [], array $udMounts = [], ?string $diagBusy = null): string {
     $ctls    = $data['controllers'] ?? [$data];
     // Shape, not tool name: StorCLI2 (SAS4 / 9600) feeds these tables the same
     // record shape as the classic storcli backend, so one renderer serves both.
     $storcli = lsi_backend_shape($data['backend'] ?? '') === 'storcli';
     $now   ??= time();
     $uptime ??= phy_baseline_uptime();
-    return luCardPerController($ctls, function (int $i, array $ctl) use ($storcli, $now, $uptime, $drives, $devBySerial, $roles, $baselines, $udMounts): string {
+    /* A disabled button cannot take focus and a title never shows on touch, so
+       the reason is also stated on the page. */
+    $note = $diagBusy === null ? ''
+          : '<p class="lu-diag-hotzone" role="status">' . htmlspecialchars($diagBusy) . '</p>';
+    return $note . luCardPerController($ctls, function (int $i, array $ctl) use ($storcli, $diagBusy, $now, $uptime, $drives, $devBySerial, $roles, $baselines, $udMounts): string {
         $out = '';
         $phys = $ctl['phys'] ?? [];
         /* No claim about WHY: a backend that reports no link information and
@@ -258,9 +275,13 @@ function renderPhyTables(array $data, array $baselines = [], ?int $now = null, ?
                             . ' &middot; disp ' . number_format($o['rate']['disp'], 1)
                             . ' &middot; sync ' . number_format($o['rate']['sync'], 1)
                             . ' &middot; reset ' . number_format($o['rate']['reset'], 1) . '</span>',
+                        $o['dev'] !== null
+                            ? diag_button($o['dev'], $diagBusy)
+                            : '<span class="lu-muted" role="img" aria-label="Drive not identified"'
+                              . ' title="Drive not identified">—</span>',
                     ];
                 }
-                $out .= luTable(['#', 'PHY', 'Errors/hr — average since baseline', 'Breakdown'], $rows);
+                $out .= luTable(['#', 'PHY', 'Errors/hr — average since baseline', 'Breakdown', 'Diagnose'], $rows);
             }
         }
 

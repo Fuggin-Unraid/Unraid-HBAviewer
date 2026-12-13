@@ -86,15 +86,44 @@ function lsi_role_cell(?string $dev, array $roles, array $udMounts = []): string
     return '<span class="lu-muted">—</span>';
 }
 
+/* The Diagnose cell for one drive row. Offered only where a /dev name
+   resolved: the job is scoped to a block device and there is nothing to
+   diagnose without one, so the cell says why rather than presenting a button
+   that cannot work -- the same choice $locCell makes for a missing SCSI
+   address.
+   The BARE name is passed, never the /dev path: diagnose.php validates
+   /^[a-z0-9]{2,32}$/ and would refuse the path. One spelling, both sides. */
+function diag_cell(array $d, array $devBySerial, ?string $diagBusy = null): string {
+    $dev = drive_dev_name($d, $devBySerial);
+    if ($dev === null) {
+        return '<span class="lu-muted" role="img" aria-label="No device name for this drive"'
+             . ' title="No device name for this drive">—</span>';
+    }
+    $bare = preg_replace('~^/dev/~', '', $dev);
+    /* The name came from lsblk or from the sysfs join, so it cannot carry a
+       quote -- the JSON string literal is the belt, and the alnum filter is the
+       braces: anything else would be refused server-side anyway, and a button
+       that posts a value the server rejects is worse than no button. */
+    if (!preg_match('/^[a-z0-9]{2,32}\z/', (string) $bare)) {
+        return '<span class="lu-muted" role="img" aria-label="Unrecognised device name"'
+             . ' title="Unrecognised device name">—</span>';
+    }
+    return diag_button((string) $bare, $diagBusy);
+}
+
 /* ── Attached Drives (per controller; columns adapt to the backend) ───────── */
 function renderDrivesTables(array $data, array $devBySerial = [], array $roles = [],
                             array $addrByDev = [], array $locating = [],
-                            array $udMounts = []): string {
+                            array $udMounts = [], ?string $diagBusy = null): string {
     $ctls    = $data['controllers'] ?? [$data];
     // Shape, not tool name: StorCLI2 (SAS4 / 9600) feeds these tables the same
     // record shape as the classic storcli backend, so one renderer serves both.
     $storcli = lsi_backend_shape($data['backend'] ?? '') === 'storcli';
-    return luCardPerController($ctls, function (int $i, array $ctl) use ($storcli, $devBySerial, $roles, $addrByDev, $locating, $udMounts): string {
+    /* A disabled button cannot take focus and a title never shows on touch, so
+       the reason is also stated on the page. */
+    $note = $diagBusy === null ? ''
+          : '<p class="lu-diag-hotzone" role="status">' . htmlspecialchars($diagBusy) . '</p>';
+    return $note . luCardPerController($ctls, function (int $i, array $ctl) use ($storcli, $diagBusy, $devBySerial, $roles, $addrByDev, $locating, $udMounts): string {
         $out = '';
         // Enclosure/topology summary (storcli). VirtualSES = direct-attach, no expander.
         // storcli_drives.sh emits "eid/slot" when a drive carries an enclosure ID and a
@@ -149,13 +178,15 @@ function renderDrivesTables(array $data, array $devBySerial = [], array $roles =
             $on = in_array($addr, $locating, true);
             // The address is [0-9:] by construction (lsi_scsi_addr_by_dev drops
             // anything else) and the /dev name comes from lsblk, so neither can
-            // carry a quote into the handler — htmlspecialchars is the belt.
+            // carry a quote into the handler — the JSON string literal is the
+            // belt: the browser decodes the attribute before running it as JS,
+            // so htmlspecialchars alone cannot keep a quote inside '…'.
             return sprintf(
-                '<button class="lu-refresh-btn%s" data-locate="%s" onclick="luLocate(event, this, \'%s\', \'%s\')">%s</button>',
+                '<button class="lu-refresh-btn%s" data-locate="%s" onclick="luLocate(event, this, %s, %s)">%s</button>',
                 $on ? ' locating' : '',
                 htmlspecialchars($addr, ENT_QUOTES),
-                htmlspecialchars($addr, ENT_QUOTES),
-                htmlspecialchars((string) $dev, ENT_QUOTES),
+                htmlspecialchars(json_encode($addr), ENT_QUOTES),
+                htmlspecialchars(json_encode((string) $dev), ENT_QUOTES),
                 $on ? 'STOP' : 'Locate'
             );
         };
@@ -167,7 +198,7 @@ function renderDrivesTables(array $data, array $devBySerial = [], array $roles =
             foreach ($drives as $d) {
                 $serial = $d['serial'] ?? '';
                 $smart  = $serial !== ''
-                    ? '<button class="lu-refresh-btn" onclick="luSmart(this,\'' . htmlspecialchars($serial, ENT_QUOTES) . '\')">SMART</button>'
+                    ? '<button class="lu-refresh-btn" onclick="luSmart(this,' . htmlspecialchars(json_encode($serial), ENT_QUOTES) . ')">SMART</button>'
                     : '<span class="lu-muted">—</span>';
                 $rows[] = [
                     $devCell($d),
@@ -183,9 +214,10 @@ function renderDrivesTables(array $data, array $devBySerial = [], array $roles =
                     htmlspecialchars($d['firmware']),
                     $smart,
                     $locCell($d),
+                    diag_cell($d, $devBySerial, $diagBusy),
                 ];
             }
-            $out .= luTable(['Device', 'Unraid', 'Encl:Slot', 'Port', 'Model', 'Serial', 'State', 'Size', 'SAS Address', 'Link', 'Firmware', 'SMART', 'Locate'], $rows);
+            $out .= luTable(['Device', 'Unraid', 'Encl:Slot', 'Port', 'Model', 'Serial', 'State', 'Size', 'SAS Address', 'Link', 'Firmware', 'SMART', 'Locate', 'Diagnose'], $rows);
         } else {
             // lsiutil backend: device, bus:target, port, SAS address. The /dev
             // name was already here as a trailing "OS Device" column; it moves
@@ -203,9 +235,10 @@ function renderDrivesTables(array $data, array $devBySerial = [], array $roles =
                     htmlspecialchars((string) ($d['bus'] ?? '')) . ':' . htmlspecialchars((string) ($d['target'] ?? '')),
                     $phy, $sas,
                     $locCell($d),
+                    diag_cell($d, $devBySerial, $diagBusy),
                 ];
             }
-            $out .= luTable(['Device', 'Unraid', 'Bus:Tgt', 'Port', 'SAS Address', 'Locate'], $rows);
+            $out .= luTable(['Device', 'Unraid', 'Bus:Tgt', 'Port', 'SAS Address', 'Locate', 'Diagnose'], $rows);
         }
         return $out;
     });

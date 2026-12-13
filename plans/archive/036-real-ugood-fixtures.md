@@ -25,7 +25,7 @@
 >
 > (774 lines, 22,433 bytes. Provenance: issue #5, @t0ffemannen, comment
 > `2026-08-01T19:59:16Z`. Re-fetchable with
-> `gh issue view 5 --repo FugginOld/Unraid-HBAviewer --json comments -q '.comments[] | select(.createdAt=="2026-08-01T19:59:16Z") | .body'`
+> `gh issue view 5 --repo Fuggin-Unraid/Unraid-HBAviewer --json comments -q '.comments[] | select(.createdAt=="2026-08-01T19:59:16Z") | .body'`
 > — but only if the file is missing, and byte-compare it if you do.)
 >
 > **That one comment holds three separate storcli invocations back to back.**

@@ -239,5 +239,160 @@ $roc = lsi_hba_view([
 check('the chip mapping reaches the verdict (RAID-on-Chip detected via chip, not board)',
     ($roc['firmware_verdict']['status'] ?? '') === 'no_it_firmware');
 
+/* ── the Diagnose tab (plan 2026-09-21) ────────────────────────────────── */
+$hb = (string) file_get_contents(
+    __DIR__ . '/../source/usr/local/emhttp/plugins/hbaviewer/hbaviewer.php');
+
+check('the Diagnose tab button exists',  str_contains($hb, "luTab('diagnose')"));
+check('its pane exists',                 str_contains($hb, 'id="tab-diagnose"'));
+check('the tab button is a real tab, not a link',
+      str_contains($hb, 'id="tabbtn-diagnose" aria-controls="tab-diagnose"'));
+
+// Every container the JS writes into. A typo here renders a page that looks
+// perfectly normal and does nothing at all -- the same failure mode
+// view_test.php's <script src> check exists for.
+foreach (['diag-live', 'diag-verdict', 'diag-repair', 'diag-head', 'diag-dot', 'diag-pause',
+          'diag-cancel', 'diag-pills', 'diag-progress', 'diag-hotzone',
+          'diag-map', 'diag-hist', 'diag-counters', 'diag-interp',
+          'diag-stream', 'diag-newjob', 'diag-standby', 'diag-drives',
+          'diag-verdict-body', 'diag-repair-body', 'diag-repair-back', 'diag-verdict-back'] as $id) {
+    check("the Live Job markup carries #$id", str_contains($hb, 'id="' . $id . '"'));
+}
+
+// The Verdict screen replaced the drive list with no way back: nothing but a
+// new job ever called luDiagShow('live'). The button sits in the static
+// markup, above the body the verdict fetch overwrites.
+check('the Verdict screen has a Back to drives button above its fetched body',
+      (bool) preg_match('/id="diag-verdict"[^>]*>\s*(?:<[^>]+>\s*)*<button[^>]*onclick="luDiagBack\(\)"[^>]*>[^<]*<\/button>.*id="diag-verdict-body"/s', $hb));
+check('the Repair screen has a static Back to verdict button above its fetched body',
+      (bool) preg_match('/id="diag-repair"[^>]*>\s*(?:<[^>]+>\s*)*<button[^>]*onclick="luDiagRepairBack\(\)"[^>]*>[^<]*<\/button>.*id="diag-repair-body"/s', $hb));
+
+// Never-wake has no opt-out, so no control may suggest one: an unticked box
+// that nothing reads would promise a wake the engine refuses.
+check('standby drives are stated as always left asleep, not offered as a toggle',
+      str_contains($hb, 'Standby drives are always left asleep')
+      && !preg_match('/<input[^>]*id="diag-standby"/', $hb));
+
+// The inline <script> must declare it, above the <script src>: the static .js
+// reads it as a global and there is no templating step. $csrfToken is read
+// unconditionally already; this rides the same block.
+check('the job global is declared in the inline block',
+      str_contains($hb, 'var luDiagJob'));
+$inlineAt = strpos($hb, 'var luDiagJob');
+$srcAt    = strpos($hb, 'src="/plugins/hbaviewer/diagnose_view.js');
+check('the inline block sits above the diagnose script tag',
+      $inlineAt !== false && $srcAt !== false && $inlineAt < $srcAt);
+
+// The CSS classes the JS applies must exist, or the surface map renders as a
+// column of unstyled divs and the latency buckets carry no meaning at all.
+$css = (string) file_get_contents(
+    __DIR__ . '/../source/usr/local/emhttp/plugins/hbaviewer/chrome.css');
+foreach (['lu-diag-map', 'lu-diag-cell', 'lu-b5', 'lu-b20', 'lu-b50',
+          'lu-b150', 'lu-b500', 'lu-b500p', 'lu-bbad', 'lu-diag-hist',
+          'lu-diag-pill'] as $cls) {
+    check("chrome.css defines .$cls", str_contains($css, '.' . $cls));
+}
+
+// Every severity logLine() tags a stream line with needs a rule scoped to the
+// stream, or ok/warn/crit lines all render the same colour. The literal that
+// closes each call is read from the JS, so a new severity fails here until it
+// is styled; the ternary's branches are listed by hand.
+$js = (string) file_get_contents(
+    __DIR__ . '/../source/usr/local/emhttp/plugins/hbaviewer/diagnose_view.js');
+preg_match_all("/logLine\(.*'([a-z]+)'\)+;/", $js, $m);
+$sevs = array_unique(array_merge(['ok', 'warn', 'crit', 'muted'], $m[1]));
+foreach ($sevs as $sev) {
+    check("chrome.css styles .lu-$sev inside the Diagnose stream",
+          (bool) preg_match('/\.lu-diag-stream\s+\.lu-' . $sev . '\s*\{/', $css));
+}
+// This plugin is a guest inside the Dynamix webGui: it inherits the user's
+// theme through tokens.css, ships no fonts and adds no framework. A hard-coded
+// hex in a new rule is a colour no theme can reach.
+$diagCss = (string) (strstr($css, '/* Diagnose') ?: '');
+check('the new rules use theme variables, not literal hex',
+      $diagCss !== '' && !preg_match('/:\s*#[0-9a-fA-F]{3,8}\s*;/', $diagCss));
+
+/* The latency-bucket ramp inverted its own severity ordering three times
+   across three review rounds -- twice because a color-mix() endpoint was a
+   THEME-BOUND token (--text, then --bg: both light on the white/azure themes,
+   dark on black/gray/default), so the darkening direction flipped depending
+   on which theme was active. Nothing in the suite could catch it: the checks
+   above only prove each class EXISTS, not that the colors it resolves to are
+   ordered correctly. This parses the real declarations from chrome.css and
+   computes actual sRGB relative luminance, so a future edit that reintroduces
+   a theme-bound endpoint fails loudly here instead of shipping a fourth time.
+   Only --good/--warn/--crit (tokens.css literals) and the `black` keyword are
+   theme-invariant, so those are the only resolvable endpoints -- anything
+   else throws, which is the point. */
+function hex2rgb(string $hex): array {
+    $hex = ltrim($hex, '#');
+    return [hexdec(substr($hex, 0, 2)), hexdec(substr($hex, 2, 2)), hexdec(substr($hex, 4, 2))];
+}
+function srgb_lin(float $c): float {
+    $c /= 255;
+    return $c <= 0.04045 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4;
+}
+function rel_lum(array $rgb): float {
+    return 0.2126 * srgb_lin($rgb[0]) + 0.7152 * srgb_lin($rgb[1]) + 0.0722 * srgb_lin($rgb[2]);
+}
+function mix_rgb(array $c1, array $c2, float $pct): array {
+    $p = $pct / 100;
+    return [(int) round($c1[0] * $p + $c2[0] * (1 - $p)),
+            (int) round($c1[1] * $p + $c2[1] * (1 - $p)),
+            (int) round($c1[2] * $p + $c2[2] * (1 - $p))];
+}
+// Only these are theme-invariant. Anything else in a bucket declaration is
+// exactly the mistake this guard exists to catch, so it is deliberately not
+// in this map -- resolveColor() below throws on an unknown name.
+function resolveColor(string $expr, array $vars): array {
+    $expr = trim($expr);
+    if (preg_match('/^var\(--([\w-]+)\)$/', $expr, $m) && isset($vars[$m[1]])) return $vars[$m[1]];
+    if ($expr === 'black') return [0, 0, 0];
+    if (preg_match('/^color-mix\(in srgb,\s*var\(--([\w-]+)\)\s*(\d+)%,\s*(.+)\)$/', $expr, $m)
+        && isset($vars[$m[1]])) {
+        return mix_rgb($vars[$m[1]], resolveColor($m[3], $vars), (float) $m[2]);
+    }
+    throw new RuntimeException("view_test.php cannot resolve a theme-invariant color from: $expr");
+}
+$tokens = (string) file_get_contents(
+    __DIR__ . '/../source/usr/local/emhttp/plugins/hbaviewer/tokens.css');
+preg_match('/--good:\s*(#[0-9a-fA-F]{6})/', $tokens, $mg);
+preg_match('/--warn:\s*(#[0-9a-fA-F]{6})/', $tokens, $mw);
+preg_match('/--crit:\s*(#[0-9a-fA-F]{6})/', $tokens, $mc);
+$vars = ['good' => hex2rgb($mg[1]), 'warn' => hex2rgb($mw[1]), 'crit' => hex2rgb($mc[1])];
+
+$order = ['lu-b5', 'lu-b20', 'lu-b50', 'lu-b150', 'lu-b500', 'lu-b500p'];
+$lum = [];
+$resolveFailed = false;
+foreach ($order as $cls) {
+    if (!preg_match('/\.' . preg_quote($cls, '/') . '\s*\{\s*background:\s*([^;]+);/', $css, $m)) {
+        check("view_test.php can locate .$cls's background declaration", false);
+        $resolveFailed = true;
+        continue;
+    }
+    try {
+        $lum[$cls] = rel_lum(resolveColor($m[1], $vars));
+    } catch (Throwable $e) {
+        check($e->getMessage(), false);
+        $resolveFailed = true;
+    }
+}
+if (!$resolveFailed) {
+    $ok = true;
+    for ($i = 1; $i < count($order); $i++) {
+        // The green->orange hue transition at b20->b50 carries the severity
+        // signal through HUE, not luminance -- a small luminance increase
+        // there is the conventional good->warn->crit progression, not a bug.
+        if ($order[$i - 1] === 'lu-b20' && $order[$i] === 'lu-b50') continue;
+        // >=, not >: two adjacent buckets landing on the SAME luminance is a
+        // real defect too -- it means two severities are indistinguishable on
+        // the map, not just that the ramp failed to lighten. A prior version
+        // of this guard used a bare > and would have passed b500p collapsed
+        // onto b500's exact color.
+        if ($lum[$order[$i]] >= $lum[$order[$i - 1]]) { $ok = false; break; }
+    }
+    check('the latency-bucket ramp darkens monotonically (except the hue-carried b20->b50 step)', $ok);
+}
+
 echo $fails === 0 ? "view: all pass\n" : "view: $fails FAILED\n";
 exit($fails === 0 ? 0 : 1);

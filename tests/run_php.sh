@@ -1,14 +1,21 @@
 #!/bin/bash
-# Run the PHP unit tests. Prefers a local php (what the Unraid box has); falls
-# back to a throwaway php:8.2-cli container (Unraid 7.x ships PHP 8.2). These
-# tests use only core PHP, so no Slackware/Unraid image is needed.
+# Run the PHP unit tests. Prefers a local php; falls back to a throwaway
+# php:8.2-cli container (Unraid 7.x ships PHP 8.2). These tests use only core
+# PHP, so no Slackware/Unraid image is needed.
 #
 #   bash tests/run_php.sh
 cd "$(dirname "$0")/.." || exit 2
 
+# Never on the box (#26): these tests read and rewrite the live plugin's /tmp
+# state (hbav_health_c*.json). See tests/run.sh.
+if [ -e /etc/unraid-version ]; then
+    echo "refusing: this is an Unraid host; run docs/install-verify.sh here instead (#26)" >&2
+    exit 2
+fi
+
 TESTS="config_test.php view_test.php event_archive_test.php cached_read_test.php
-flash_php_test.php ajax_render_test.php health_test.php notify_test.php
-bundle_php_test.php bay_map_test.php locate_test.php phy_baseline_test.php
+flash_php_test.php ajax_render_test.php health_test.php notify_test.php disk_alerts_test.php
+bundle_php_test.php bay_map_test.php locate_test.php diagnose_test.php diagnose_php_test.php diagnose_render_test.php phy_baseline_test.php
 export_test.php plg_test.php firmware_index_test.php card_group_test.php
 controller_schema_test.php review_policy_test.php"
 

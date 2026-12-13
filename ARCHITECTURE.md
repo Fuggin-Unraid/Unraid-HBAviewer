@@ -116,6 +116,8 @@ installs it; Unraid's Slackware base ships it.
 | `bundle.php` | Diagnostic bundle transport (collection lives in `scripts/bundle_support.sh`). |
 | `notify.php`, `scripts/notify_check.php` | Health-transition notifications (cron). |
 | `flash.php` | **The only mutating path.** See below. |
+| `diagnose.php` | The read-only disk-diagnose job runner: `start` / `status` / `cancel` / `list`. Launches `scripts/drive_triage.sh --events` under `setsid` into `/tmp/hbaviewer/jobs/<job-id>/`, one lock per disk, cancel by process group. The kernel-error baseline the engine compares each run against is deliberately NOT kept in that per-job directory — `--state` points it at a stable sibling, `/tmp/hbaviewer/jobs/<disk>.baseline.tsv`, so it survives the job-directory retention sweep instead of being deleted with the run that wrote it. The bad-range ledger is the same kind of state: `--badrange-state` points it at `/tmp/hbaviewer/jobs/<disk>.badranges.tsv` (`diag_badrange_path()`), one row per (serial, 2048-block chunk) that ever failed a check, and `?action=repair` reads it for the Repair screen — disk-scoped, pure PHP, no shell-out, rows filtered to the drive's serial. Not a mutating path — every operation it starts is a read. |
+| `diagnose_stream.php` | Server-Sent Events over one job's event file, resumed by byte offset. Bounded to `DIAG_SSE_MAX_SECS` per connection so a stream cannot hold a php-fpm worker indefinitely. |
 | `config.php`, `settings.php`, `dashboard.php`, `hbaviewer.php` | Settings schema, settings page, dashboard tile, Monitor page markup. |
 | `hbaviewer.js` | The Monitor page's behaviour — tabs, the bay map, Locate, the SMART and Performance polls. One IIFE, no modules, no build step. |
 | `chrome.css` | The shared look — cards, tables, tabs, buttons, the focus ring. Linked by the Monitor and the firmware page; pure CSS with no PHP, which is what lets it be a static file rather than an include. |
@@ -297,7 +299,8 @@ re-derived from the code each time:
 ## Testing
 
 ```bash
-bash tests/run.sh        # parser goldens + PHP unit tests; no hardware needed
+bash tests/run.sh        # parser goldens + PHP unit tests; no hardware needed,
+                         # and refuses to run on an Unraid host (#26)
 ```
 
 Two halves:
@@ -386,7 +389,7 @@ Unraid clients poll the `.plg` on `main`, so that patch commit is what ships.
 # on the box, from a CLEAN fetch -- the rm -rf matters, a stale checkout
 # rebuilds the wrong commit and installs it without complaint
 cd /tmp && rm -rf hbav-build && mkdir hbav-build && cd hbav-build
-curl -fsSL https://github.com/FugginOld/Unraid-HBAviewer/archive/refs/heads/<branch>.tar.gz   | tar xz --strip-components=1
+curl -fsSL https://github.com/Fuggin-Unraid/Unraid-HBAviewer/archive/refs/heads/<branch>.tar.gz   | tar xz --strip-components=1
 bash build.sh
 cp releases/hbaviewer.txz /tmp/hbaviewer.txz
 bash docs/install-verify.sh
@@ -493,3 +496,98 @@ moving says nothing about whether the cron sampler is running.
   It is ported from techanonymous's `Unraid-HBAviewer-sas4` fork (MIT,
   commit 882f88c), verified on their own box — not confirmed here.
   Ask the kernel what exists; do not infer from a product string.
+- **An SSE stream holds a php-fpm worker for as long as it is open.** A surface
+  scan runs for hours, so `diagnose_stream.php` ends its response after
+  `DIAG_SSE_MAX_SECS` (55) and lets `EventSource` reconnect, carrying the byte
+  offset back as `Last-Event-ID`. The resume the design needs anyway is what
+  makes the bound free — and an unbounded version is the same shape as the
+  incident `docs/foreground-reads.md` was written after.
+- **`diagnose_lib.php` exists because a dispatch executes on `require`.**
+  `diagnose_stream.php` needs four of `diagnose.php`'s pure helpers, and
+  requiring that file under a web SAPI runs its dispatch, which answers the
+  request with a 400 before the stream writes a byte. The pure half therefore
+  lives in a file with no dispatch at all.
+- **The Diagnose lock is per DISK, not per job.** The Tier 1 gate is "one job
+  per disk at a time", and a lock named for the job cannot express it — two
+  jobs on one disk would take two different locks and both win.
+- **Cancel signals the process GROUP, negative pid.** The engine runs under
+  `setsid` so it leads its own group, and it spawns `sg_verify`/`sg_read`
+  children that hold the disk open. `diag_pgid()` refuses 0 and 1 explicitly:
+  `kill -0` signals the caller's own process group — the php-fpm pool — and
+  `kill -1` signals everything the user can reach, and both are what a
+  truncated pgid file most easily produces.
+- **`-n standby` is absolute on every SMART read, SAS included.**
+  `scripts/read_smart.sh` (the SMART tab and the drive popup) used to skip it
+  on the SAS bus, on the theory that a SAS log-page read is electronics-only.
+  It is not: on Golem (2026-09-29) `smartctl -a` spun a sleeping SAS drive up
+  within a second, and that path had been waking drives every time the SMART
+  tab collected. A guard that holds only on some paths is a guard the next
+  edit removes without noticing. Asserted in `tests/drive_triage_test.sh`
+  (with a mutation check) and `tests/read_smart_test.sh`. The one deliberate
+  exception is `locate_drive.sh`, whose whole job is to make the activity LED
+  blink.
+- **`smartctl -n standby` exits 2 when the drive is asleep — never pipe it into
+  `grep -q` under `pipefail`.** The pipeline's status is smartctl's 2, so the
+  check reads "awake" for every sleeping drive. `drive_triage.sh` shipped that
+  way and treated every sleeping drive as awake: zeroed counters reported as
+  clean, a zeroed baseline, and a flagged drive spun up by `sg_verify`.
+  `tri_asleep()` captures the output first and matches smartctl's own
+  `Device is in ... mode` decline message. The Verdict screen's "Counter
+  movement" evidence card is tri-state for the same reason absence-is-not-
+  health applies everywhere else: no counter event at all (a STANDBY run, or
+  one that never classified) reads `not run`, distinct from counter events
+  present with every delta at zero, which reads `none`.
+- **A declined read must never reach the counter parser.** The sweep checks
+  its full `smartctl -x` read for the decline too, not only the probe before
+  it: a drive that spins down between the two returns a decline that parses
+  as all-zero counters and overwrites the baseline. The engine's old
+  `--no-skip-standby` flag did exactly that on every run -- it removed only the
+  probe, while every read still passed `-n standby` -- and is gone. The same
+  holds in `triage_disk()`: a declined before-snap stops the triage before
+  `sg_verify`/`sg_read` can spin the drive up, and a declined after-snap
+  reports no deltas rather than lifetime counters as movement.
+- **"Cannot tell" is not "awake".** When an ATA drive answers CHECK POWER MODE
+  with a value smartctl does not know, or does not implement it, smartctl
+  prints `ignoring -n option` and reads anyway. `tri_declined()` treats that as
+  a refusal (`TRI_LEFT=unknown`): beyond that probe's own IDENTIFY, which
+  smartctl sends regardless, the drive is not read or triaged, and a web
+  Diagnose ends `POWER_UNKNOWN`. Such a drive is never diagnosable; that is
+  the price of the never-wake guarantee.
+- **`hdparm -C` is not a power-state check for SAS drives.** It sends an ATA
+  command SAS drives reject, then prints `standby` or `unknown` whatever the
+  real state. Use `smartctl -n standby` or `sg_requests`; Unraid's own
+  `disks.ini` `spundown` agrees with both.
+- **The bad-range ledger is keyed by the drive's serial, read from sysfs on
+  BOTH sides.** `drive_triage.sh` (`br_serial`) writes, and
+  `diag_disk_serial()` filters on, `/sys/block/<dev>/device/vpd_pg80` — the
+  kernel's cached VPD page 0x80, so no command reaches the drive and a
+  sleeping one stays asleep — normalized the same way (skip the 4-byte header,
+  printable ASCII, trim spaces). Change the source or the normalization on one
+  side alone and every row silently vanishes from the Repair screen. It is
+  NOT the slot ID `$STATE` uses: on every web-launched `/dev/<disk>` run that
+  ID is the literal `manual`. The per-disk file is still named by sd letter;
+  the reader filters it to the current drive's serial, so a drive that takes
+  over a name sees none of its predecessor's rows, and an unreadable serial
+  shows nothing rather than everything. NVMe devices have no `vpd_pg80`, so
+  they record no bad-range evidence. On the SAS/SATA disks checked (Golem)
+  the sysfs serial equals smartctl's. The reader also skips a row whose
+  `updated_ts` (7th column) is not numeric, and the file's mode follows the
+  creating process's umask, as the baseline's does.
+- **`chunk_start` in the ledger is a region key, never a write address.** A
+  tested range starts `PAD` (2000) blocks below the failing sector the kernel
+  reported, so its chunk can precede the defect. Any future write path must
+  locate the exact LBA with a fresh fine-grained VERIFY first.
+- **"Assigned" means assigned anywhere, and has one reader.**
+  `diag_array_disk()`, the Diagnose sidebar and the SMART tab all go through
+  `unraid_disk_roles()`: parity, parity2, `diskN` and pool members are
+  assigned. `unraid_disk_roles()` returns `[]` for an unreadable `disks.ini`
+  and for one with nothing assigned alike, so `diag_array_disk()` checks
+  readability first and treats an unreadable file as assigned. The Diagnose
+  screens' old inline `^disk\d+$` test called parity and pool disks
+  unassigned and gave a parity disk's MEDIA verdict the unassigned-disk
+  advice.
+- **Only a `media` result raises a bad-range row's `confirm_count`.** A
+  `transport` range is healthy inside the drive; counting it would let two
+  cable faults "confirm" a sector for remapping, retiring a good block and
+  leaving the fault in place. Asserted, with an in-suite mutation check, in
+  `tests/drive_triage_test.sh`.

@@ -775,6 +775,12 @@ check('baymap unplaceable drive still appears, with a null key',
    that guard), and no constant in the file is used before its declaration. */
 check('the SMART cache path is declared above the dispatch guard', defined('SMART_CACHE_PATH'));
 
+// The drive popup's no-data label goes through the same helper as the table;
+// a literal "standby" there would claim a power state nobody measured.
+check('the drive popup labels no data through smart_nodata_label()',
+      str_contains((string) file_get_contents(__DIR__ . '/../source/usr/local/emhttp/plugins/hbaviewer/ajax_info.php'),
+                   "smart_nodata_label(\$s) . ' (not read)"));
+
 // ajax_info.php's dispatch/fetch requires every render/*.php file at load time
 // (see the CLI-seam comment above), so the same "declared before it's used"
 // guarantee has to scan those too, or a render file is a blind spot for it.
@@ -958,6 +964,19 @@ check('smart_state warn on defects', smart_state(['health'=>'OK','defects'=>'1']
 check('smart_state fail',    smart_state(['health'=>'FAILED']) === 'fail');
 check('smart_state nodata on empty', smart_state([]) === 'nodata');
 check('smart_state nodata is uncoloured', smart_state_color('nodata') === '');
+// "standby" is a measured power state, not a synonym for "no data": only a
+// read smartctl declined because the drive was asleep earns it. A missing
+// smartctl or a failed read is just no data.
+check('no-data label is standby only when smartctl said so',
+      smart_nodata_label(['standby' => '1']) === 'standby');
+check('no-data label without the standby flag is no data',
+      smart_nodata_label([]) === 'no data' && smart_nodata_label(['standby' => '']) === 'no data');
+$ndHtml = renderSmartTable(['drives' => [
+    ['dev' => '/dev/sdy', 'serial' => 'A', 'model' => 'M', 'smart' => []],
+    ['dev' => '/dev/sdz', 'serial' => 'B', 'model' => 'M', 'smart' => ['standby' => '1']],
+]]);
+check('the SMART table says no data for an unread drive and standby for a sleeping one',
+      substr_count($ndHtml, '>no data<') === 1 && substr_count($ndHtml, '>standby<') === 1);
 
 check('drive_dev_name prefers os_name', drive_dev_name(['os_name'=>'/dev/sdb','serial'=>'X'], ['X'=>'/dev/sdq']) === '/dev/sdb');
 check('drive_dev_name null without serial', drive_dev_name(['serial'=>''], ['X'=>'/dev/sdq']) === null);
@@ -1084,7 +1103,7 @@ $h = renderSmartTable(['drives' => [
      'smart'=>['health'=>'PASSED','temp'=>'34','defects'=>'0','pending'=>'0','power_on_hours'=>'12345']],
     ['dev'=>'/dev/sdc','model'=>'WD80EFAX','serial'=>'WD-XYZ',
      'smart'=>['health'=>'PASSED','temp'=>'36','defects'=>'2','pending'=>'0','power_on_hours'=>'900']],
-    ['dev'=>'/dev/sdd','model'=>'HUH721','serial'=>'K1234','smart'=>[]],
+    ['dev'=>'/dev/sdd','model'=>'HUH721','serial'=>'K1234','smart'=>['standby'=>'1']],
 ]]);
 check('smart healthy green',  str_contains($h, '#2ecc71'));
 check('smart defects amber',  str_contains($h, '#f39c12'));
@@ -2086,6 +2105,104 @@ check('the parent data-status is the worst, not the last',
 check('the parent is built from member 1, not slot 0',
       preg_match('~lu-card-parent.*?<p>Model: <span>SAS9300-16i~s', $A) === 1
    && substr_count($A, 'SAS9207-8i') === 1);
+
+/* ── Diagnose entry points (plan 2026-09-21) ───────────────────────────── */
+$dv = ['backend' => 'storcli', 'controllers' => [['drives' => [
+    ['slot' => '8:1', 'model' => 'ST10', 'serial' => 'SER1', 'state' => 'Onln',
+     'size' => '10TB', 'sas_address' => '0x5', 'link' => '12G', 'firmware' => 'A1',
+     'port' => '0'],
+    ['slot' => '8:2', 'model' => 'ST10', 'serial' => 'NOSUCH', 'state' => 'Onln',
+     'size' => '10TB', 'sas_address' => '0x6', 'link' => '12G', 'firmware' => 'A1',
+     'port' => '1'],
+]]]];
+$h = renderDrivesTables($dv, ['SER1' => '/dev/sdf']);
+// The browser HTML-decodes an attribute before running it as JS, so
+// htmlspecialchars() alone cannot keep a quote inside a '…' literal (issue
+// #24). Every onclick argument must decode to a JSON string literal.
+$onclick = fn(string $html, string $fn): ?string =>
+    preg_match('/onclick="(' . preg_quote($fn, '/') . '\([^"]*)"/', $html, $m)
+        ? html_entity_decode($m[1], ENT_QUOTES) : null;
+check('the Drives table has a Diagnose column', str_contains($h, 'Diagnose'));
+// The BARE name, never the /dev path: diagnose.php validates
+// /^[a-z0-9]{2,32}$/ and would refuse "/dev/sdf". One spelling on both sides.
+check('the Diagnose button passes the bare device name, as a JS string literal',
+      $onclick($h, 'luDiagnose') === 'luDiagnose("sdf")');
+// No /dev name resolved means there is nothing to diagnose. Offering a button
+// that cannot work is the failure the Locate cell already avoids by saying why.
+check('a drive with no /dev name gets no button, and says why',
+      substr_count($h, 'luDiagnose(') === 1
+      && str_contains($h, 'No device name for this drive'));
+
+/* Top offenders rows carry a bare dev for the same reason. */
+$offPhys  = [['phy' => 0, 'inv' => 100, 'disp' => 0, 'sync' => 0, 'reset' => 0]];
+$offDelta = [0 => ['rate' => ['inv' => 5.0, 'disp' => 0.0, 'sync' => 0.0, 'reset' => 0.0],
+                   'reset' => false]];
+$offDrv   = [['phy' => 0, 'serial' => 'SER1', 'slot' => '8:1', 'sas_address' => '0x5']];
+$off = phy_top_offenders($offPhys, $offDelta, $offDrv, 5, ['SER1' => '/dev/sdf']);
+check('a top-offenders row carries a bare dev', ($off[0]['dev'] ?? null) === 'sdf');
+check('and keeps its human label',              str_contains((string) $off[0]['drive'], 'sdf'));
+// A PHY whose drive could not be identified must carry null, not a guess: the
+// value ends up as an argument to a root script.
+$offNone = phy_top_offenders($offPhys, $offDelta, [], 5, []);
+check('an unidentified drive carries a null dev',
+      array_key_exists('dev', $offNone[0]) && $offNone[0]['dev'] === null);
+$hOff = renderPhyTables(['backend' => 'storcli', 'controllers' => [['phys' => [
+    ['phy'=>0,'link'=>'up','speed'=>'12.0Gb/s','sas_addr'=>'5000CCA25319FB45','inv'=>250,'disp'=>0,'sync'=>0,'reset'=>0],
+]]]], $bl, 1000 + 3600, 5000 + 3600, $phyDrv, ['ZA1ABCDE' => '/dev/sdg']);
+check('the top-offenders Diagnose argument is a JS string literal',
+      $onclick($hOff, 'luDiagnose') === 'luDiagnose("sdg")');
+
+/* While a parity op or the mover runs, every embedded Diagnose button is
+   disabled and says why. The tooltip is a user-visible string in an attribute,
+   so a quote in the reason must survive decoding. */
+$why = "The mover is running. Diagnose is unavailable \"until\" it's done <b>.";
+$dbtn = function (string $html) {
+    return preg_match('/<button\b[^>]*lu-refresh-btn[^>]*>Diagnose<\/button>/', $html, $m) ? $m[0] : '';
+};
+$hb = renderDrivesTables($dv, ['SER1' => '/dev/sdf'], [], [], [], [], $why);
+$b  = $dbtn($hb);
+check('busy: the Drives Diagnose button is disabled',        str_contains($b, ' disabled'));
+check('busy: it carries the reason as its tooltip',
+      preg_match('/title="([^"]*)"/', $b, $tm) === 1 && html_entity_decode($tm[1], ENT_QUOTES) === $why);
+check('busy: it no longer starts anything',                 $onclick($hb, 'luDiagnose') === null);
+// The cell for a drive with no device name is unchanged either way.
+check('busy: the no-device cell still says why, unchanged', str_contains($hb, 'No device name for this drive'));
+check('idle: the Drives Diagnose button is live and not disabled',
+      !str_contains($dbtn(renderDrivesTables($dv, ['SER1' => '/dev/sdf'])), ' disabled'));
+
+$hbp = renderPhyTables(['backend' => 'storcli', 'controllers' => [['phys' => [
+    ['phy'=>0,'link'=>'up','speed'=>'12.0Gb/s','sas_addr'=>'5000CCA25319FB45','inv'=>250,'disp'=>0,'sync'=>0,'reset'=>0],
+]]]], $bl, 1000 + 3600, 5000 + 3600, $phyDrv, ['ZA1ABCDE' => '/dev/sdg'], [], [], $why);
+$b = $dbtn($hbp);
+check('busy: the top-offenders Diagnose button is disabled with the reason',
+      str_contains($b, ' disabled') && preg_match('/title="([^"]*)"/', $b, $tm) === 1
+      && html_entity_decode($tm[1], ENT_QUOTES) === $why);
+check('busy: and starts nothing', $onclick($hbp, 'luDiagnose') === null);
+// A disabled button cannot take focus and a title never shows on touch, so the
+// reason is also on the page, once, where a keyboard or touch user reads it.
+check('busy: the Drives tab states the reason visibly, once',
+      substr_count($hb, 'role="status"') === 1 && str_contains($hb, htmlspecialchars($why)));
+check('busy: the PHY tab states the reason visibly, once',
+      substr_count($hbp, 'role="status"') === 1 && str_contains($hbp, htmlspecialchars($why)));
+check('idle: neither tab shows a status note',
+      !str_contains(renderDrivesTables($dv, ['SER1' => '/dev/sdf']), 'role="status"')
+      && !str_contains(renderPhyTables(['backend' => 'storcli', 'controllers' => [['phys' => []]]]), 'role="status"'));
+
+/* The pages that render these must actually ask: a renderer that takes the
+   argument nobody passes is a button that never greys. */
+$ajaxSrc = (string) file_get_contents(__DIR__ . '/../source/usr/local/emhttp/plugins/hbaviewer/ajax_info.php');
+check('the PHY and Drives routes both pass diag_busy()', substr_count($ajaxSrc, 'diag_busy()') >= 2);
+
+/* The SMART serial comes from the drive itself, not a validator: the one
+   site where a quote is reachable. The /dev name and address ride along. */
+$hQ = renderDrivesTables(['backend' => 'storcli', 'controllers' => [['drives' => [
+    ['slot' => '8:1', 'model' => 'ST10', 'serial' => "A'B", 'os_name' => "/dev/s'g", 'state' => 'Onln',
+     'size' => '10TB', 'sas_address' => '0x5', 'link' => '12G', 'firmware' => 'A1', 'port' => '0'],
+]]]], [], [], ["/dev/s'g" => '1:0:2:0']);
+check('the SMART serial survives attribute decoding as one JS string literal',
+      $onclick($hQ, 'luSmart') === 'luSmart(this,"A\'B")');
+check('the Locate arguments survive attribute decoding as JS string literals',
+      $onclick($hQ, 'luLocate') === 'luLocate(event, this, "1:0:2:0", "\/dev\/s\'g")');
 
 $completed = true;
 echo $fails === 0 ? "ajax_render: all pass\n" : "ajax_render: $fails FAILED\n";
