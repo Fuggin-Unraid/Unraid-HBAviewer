@@ -19,7 +19,7 @@
 - **Depends on**: none (independent of 017, which is still gathering evidence)
 - **Category**: bug / UX
 - **Planned at**: `d0d10fb`, 2026-07-30
-- **Issue**: [#8](https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/8) — false-positive
+- **Issue**: [#8](https://github.com/FugginOld-Unraid/Unraid-HBAviewer/issues/8) — false-positive
   temperature warning, plus the maintainer's five-band redesign
 
 ## Why this matters

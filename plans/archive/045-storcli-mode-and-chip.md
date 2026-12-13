@@ -32,7 +32,7 @@
 - **Depends on**: none
 - **Category**: bug
 - **Planned at**: `095762e`, 2026-08-04
-- **Issue**: https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/10
+- **Issue**: https://github.com/FugginOld-Unraid/Unraid-HBAviewer/issues/10
 - **Evidence**: `PaliKinG3`'s anonymised bundle, saved at
   `plans/assets/issue10-9305-16i-*.txt`
 

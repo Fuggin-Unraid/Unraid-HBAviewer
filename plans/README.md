@@ -124,7 +124,7 @@ failure, and it does not.
 
 **049's ring half confirmed, and the plan is closed (2026-08-05).**
 @TheIlluminate92 cleared the rings and re-read
-([#12 comment 5199572625](https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/12#issuecomment-5199572625)):
+([#12 comment 5199572625](https://github.com/FugginOld-Unraid/Unraid-HBAviewer/issues/12#issuecomment-5199572625)):
 `hbav_health_c0.json` and `c1.json` went 1 sample → 2 across two renders, and
 **Link Integrity now shows a rate instead of "Not enough samples yet"** — the
 P1 symptom the issue was opened for. Both controllers, both halves, done.
@@ -220,7 +220,7 @@ someone counts — recorded here so the observation is not lost.
 
 **052's no-migration promise is hardware-verified (2026-08-05).** @jac2424 ran
 the two patched scripts on the 9207-8i and posted the payload
-([#14 comment 5199437269](https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/14#issuecomment-5199437269)).
+([#14 comment 5199437269](https://github.com/FugginOld-Unraid/Unraid-HBAviewer/issues/14#issuecomment-5199437269)).
 Checked mechanically rather than by eye — every `,"expander":""` stripped from
 the new payload, then compared to the one he posted an hour earlier:
 **byte-identical**, 8 fields added and nothing else moved. The bay keys it
@@ -302,7 +302,7 @@ on six of eight, and `_drive_count 0` → 8. Those cover the silent-wrong-answer
 half — the part that does not look broken in a screenshot, and the part the
 plan argued was worse than the visible one.
 
-**All three now answered** ([issue #14 comment 5198972830](https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/14#issuecomment-5198972830),
+**All three now answered** ([issue #14 comment 5198972830](https://github.com/FugginOld-Unraid/Unraid-HBAviewer/issues/14#issuecomment-5198972830),
 raw payload, scripts pulled from `3520295`):
 
 | target | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
@@ -638,7 +638,7 @@ box" is not actionable a month from now.
 
 | Plan | What is unverified | How to exercise it |
 |---|---|---|
-| **050** | **ANSWERED — verified on Golem 2026-08-05.** All four criteria hold, and the arithmetic was checked against raw sysfs rather than eyeballed: PHY 0:5 `inv` delta 115 over 79.6 h = 1.445/hr against a displayed `1.4`, `sync` 23/79.6 = 0.29 against `0.3`. Link Integrity read grey **Unknown — Watched for 10 min — too short to rule out a slow fault**, which is criterion 4, the load-bearing one, holding on a fresh ring. Only the long-window→`ok` half is untested; it needs the tab rendering for hours and nothing else. **The frame regression this surfaced is fixed in `a65abc1`** — see below. | 050 touches `ajax_info.php` and `health.php`, but those two files on `dev` also carry 047/048 — patching them alone onto a released install breaks, they need `bay_map.php`, `locate.php`, the new `config.php` keys and `hbaviewer.php`'s JS. Install the **whole** plugin dir instead (`/usr/local/emhttp` is a RAM overlay, so a reboot reverts everything): `cd /tmp && curl -fsSL -o dev.tgz https://github.com/Fuggin-Unraid/Unraid-HBAviewer/archive/refs/heads/dev.tar.gz && tar xzf dev.tgz && cp -a Unraid-HBAviewer-dev/source/usr/local/emhttp/plugins/hbaviewer/. /usr/local/emhttp/plugins/hbaviewer/` — **push `dev` first or you get pre-`8bbc4d3` code.** Then: (1) HBA Health → Link Integrity states the window it measured, in both the all-clear and the warning wording; (2) PHY Health → the rate reads as an average *since the baseline*, and says when that baseline was; (3) a PHY with history but no recent errors shows **both** numbers, not one; (4) `rm -f /tmp/hbav_health_c*.json`, reload once, and the row must say `unknown` — **not `ok`** — because a seconds-long window with no growth is not evidence of health. That fourth one is the load-bearing check: it is the plan's own STOP condition, and it is the only one that fails loudly if Step 4's threshold was mis-set |
+| **050** | **ANSWERED — verified on Golem 2026-08-05.** All four criteria hold, and the arithmetic was checked against raw sysfs rather than eyeballed: PHY 0:5 `inv` delta 115 over 79.6 h = 1.445/hr against a displayed `1.4`, `sync` 23/79.6 = 0.29 against `0.3`. Link Integrity read grey **Unknown — Watched for 10 min — too short to rule out a slow fault**, which is criterion 4, the load-bearing one, holding on a fresh ring. Only the long-window→`ok` half is untested; it needs the tab rendering for hours and nothing else. **The frame regression this surfaced is fixed in `a65abc1`** — see below. | 050 touches `ajax_info.php` and `health.php`, but those two files on `dev` also carry 047/048 — patching them alone onto a released install breaks, they need `bay_map.php`, `locate.php`, the new `config.php` keys and `hbaviewer.php`'s JS. Install the **whole** plugin dir instead (`/usr/local/emhttp` is a RAM overlay, so a reboot reverts everything): `cd /tmp && curl -fsSL -o dev.tgz https://github.com/FugginOld-Unraid/Unraid-HBAviewer/archive/refs/heads/dev.tar.gz && tar xzf dev.tgz && cp -a Unraid-HBAviewer-dev/source/usr/local/emhttp/plugins/hbaviewer/. /usr/local/emhttp/plugins/hbaviewer/` — **push `dev` first or you get pre-`8bbc4d3` code.** Then: (1) HBA Health → Link Integrity states the window it measured, in both the all-clear and the warning wording; (2) PHY Health → the rate reads as an average *since the baseline*, and says when that baseline was; (3) a PHY with history but no recent errors shows **both** numbers, not one; (4) `rm -f /tmp/hbav_health_c*.json`, reload once, and the row must say `unknown` — **not `ok`** — because a seconds-long window with no growth is not evidence of health. That fourth one is the load-bearing check: it is the plan's own STOP condition, and it is the only one that fails loudly if Step 4's threshold was mis-set |
 | **049** | The **ring half** — that Link Integrity actually leaves "Not enough samples yet". The collector half is confirmed (29 own PHYs in sysfs, 29 emitted, vs 105 pre-fix), but a correct payload and an accumulating ring are different claims. **Reporter's box only**; Golem has zero expander PHYs | On Waz-Server, @TheIlluminate92: `rm -f /tmp/hbav_health_c*.json` (his existing rings were wiped-and-rewritten every poll, so they hold nothing usable regardless of the fix), open HBA Health in the webGUI, wait 60 s, reload, then count samples per controller — loop over `c*` rather than hardcoding `c0` in case that box has more than one. Expect ≥2 samples and a rate in place of the placeholder |
 | **037** | Whether 0.6 opacity actually reads as "disabled but legible" on a real screen. The contrast numbers are computed against *assumed* palette hex values, not sampled from a running Unraid. Also unverified: that the browser's own disabled styling on top of the dim does not push the button past illegible. | With the array **running**, open Firmware/BIOS on each of the white, azure, black and gray themes: Step 3 dimmed, its checkbox / FLASH field / Flash button all refusing both click **and** Tab-then-Enter, and the amber "Locked while the array is running" line above it at full strength. Confirm Step 1's Verify and Step 2's uploads still work. Then stop the array, reload, and confirm the dimming is gone. **Do not complete a flash to test this** — plan 005's rule stands |
 | **024** | **ANSWERED — NO. Not a pending test; a negative result.** All 24 populated slots set to `locate=1`, all read back `1`, no chassis LED changed. Empty bays will not even hold the flag. This box cannot verify the feature and no further testing here will change that. **Reassigned: needs a reporter with a genuine expander backplane** (not an HBA-synthesised `VirtualSES`). | With the array running, on the maintainer's own box, targeting **bay 21** (holds no array member). Resolve the component by reading `slot` — directory names are not slot numbers, component `7` is slot 12: `E=/sys/class/enclosure/0:0:0:0; C=$(for c in "$E"/*/; do [ "$(cat "$c/slot" 2>/dev/null)" = "21" ] && { echo "$c"; break; }; done); echo 1 > "$C/locate"` and **look at the bay**, then `echo 0 > "$C/locate"`. Bay 21 is an **empty** bay (0–15 populated, 16+ not), so a dark result is ambiguous — some backplanes only light occupied slots. Repeat on a populated slot before concluding; toggling `locate` on an array member is safe, it changes a light and nothing else. Then patch the branch in and confirm the Drives tab's button does the same thing and reverts to "Locate" after Stop. If the write succeeds but no light appears, that is a real finding — record it; the honest response is to keep the button rather than invent a stronger capability signal that does not exist |
@@ -700,7 +700,7 @@ had already been written to files claiming 021–028.
   To retire a branch once its issue is closed:
 
   ```bash
-  gh api repos/Fuggin-Unraid/Unraid-HBAviewer/rulesets/20237874   # read it back first
+  gh api repos/FugginOld-Unraid/Unraid-HBAviewer/rulesets/20237874   # read it back first
   # then either delete the ruleset, or add an exclude for the one branch:
   #   .conditions.ref_name.exclude += ["refs/heads/advisor/<slug>"]
   git push origin --delete advisor/<slug>
@@ -822,7 +822,7 @@ than a 16-file `curl` loop that fails silently when a path moves:
 D=/usr/local/emhttp/plugins/hbaviewer
 rm -rf /tmp/hbavdev /tmp/hbavdev.tgz && mkdir -p /tmp/hbavdev
 curl -fsSL -o /tmp/hbavdev.tgz \
-  https://codeload.github.com/Fuggin-Unraid/Unraid-HBAviewer/tar.gz/refs/heads/dev
+  https://codeload.github.com/FugginOld-Unraid/Unraid-HBAviewer/tar.gz/refs/heads/dev
 tar -xzf /tmp/hbavdev.tgz -C /tmp/hbavdev --strip-components=1
 [ -f /tmp/hbavdev/source$D/phy_baseline.php ] && echo "download OK" || echo "STALE — stop here"
 

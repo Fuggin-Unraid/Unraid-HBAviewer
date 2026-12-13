@@ -21,7 +21,7 @@
 - **Depends on**: none
 - **Category**: bug
 - **Planned at**: `62fe791`, revised 2026-07-29 (third revision — see "History")
-- **Issue**: [#3](https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/3) — reopened,
+- **Issue**: [#3](https://github.com/FugginOld-Unraid/Unraid-HBAviewer/issues/3) — reopened,
   **evidence now complete**, no longer blocked
 
 ## READ FIRST — the gate is answered, and it changes the fix
@@ -29,7 +29,7 @@
 The two previous revisions of this plan ended on one open question: *can the
 bundled `lsiutil` 1.70 read a SAS2 card through the merged `mpt3sas` driver?*
 Issue #3's reporter ran the two diagnostic commands on 2026-07-28
-([comment 5110412764](https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/3#issuecomment-5110412764)).
+([comment 5110412764](https://github.com/FugginOld-Unraid/Unraid-HBAviewer/issues/3#issuecomment-5110412764)).
 
 **Answer: yes. It works.**
 

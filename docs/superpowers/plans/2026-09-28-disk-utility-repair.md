@@ -1915,7 +1915,7 @@ Pass condition: the build tail shows no `ERROR`; the install-verify lines contai
 
 ```bash
 cd /tmp && rm -rf hbav-build && mkdir hbav-build && cd hbav-build
-curl -fsSL https://github.com/Fuggin-Unraid/Unraid-HBAviewer/archive/refs/heads/disk-utility-repair.tar.gz | tar xz --strip-components=1
+curl -fsSL https://github.com/FugginOld-Unraid/Unraid-HBAviewer/archive/refs/heads/disk-utility-repair.tar.gz | tar xz --strip-components=1
 bash build.sh 2>&1 | tail -3
 cp releases/hbaviewer.txz /tmp/hbaviewer.txz
 bash docs/install-verify.sh 2>&1 | grep -E '^(OK|FAIL)|=== PASS'
