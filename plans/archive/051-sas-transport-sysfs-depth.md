@@ -28,7 +28,7 @@
 - **Depends on**: none.
 - **Category**: bug
 - **Planned at**: `1fb2590`, 2026-08-05
-- **Issue**: https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/14
+- **Issue**: https://github.com/FugginOld-Unraid/Unraid-HBAviewer/issues/14
 
 ## Why this matters
 

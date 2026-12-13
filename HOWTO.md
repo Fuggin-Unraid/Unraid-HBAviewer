@@ -24,7 +24,7 @@ how it is built, see [ARCHITECTURE.md](ARCHITECTURE.md).
 **Plugins → Install Plugin**, paste:
 
 ```text
-https://raw.githubusercontent.com/Fuggin-Unraid/Unraid-HBAviewer/main/hbaviewer.plg
+https://raw.githubusercontent.com/FugginOld-Unraid/Unraid-HBAviewer/main/hbaviewer.plg
 ```
 
 **SAS3 / SAS3.5 cards also need `storcli`** — it is Broadcom's proprietary CLI

@@ -186,7 +186,7 @@ if (substr($icon,-4)=='.png') {
 `hbaviewer.plg` currently sets:
 
 ```xml
-<!ENTITY icon      "https://raw.githubusercontent.com/Fuggin-Unraid/Unraid-HBAviewer/main/icon.png">
+<!ENTITY icon      "https://raw.githubusercontent.com/FugginOld-Unraid/Unraid-HBAviewer/main/icon.png">
 ```
 
 That **ends in `.png`**, so it enters the image branch — then both `file_exists`

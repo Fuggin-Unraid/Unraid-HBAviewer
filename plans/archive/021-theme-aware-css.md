@@ -25,7 +25,7 @@
 - **Category**: bug / UX
 - **Planned at**: `8286fe7`, 2026-07-31
 - **Requested by**: external roadmap review — closes issue
-  [#7](https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/7)
+  [#7](https://github.com/FugginOld-Unraid/Unraid-HBAviewer/issues/7)
   ("Coloring need some loving with unRAID's dark theme")
 
 ## Why this matters

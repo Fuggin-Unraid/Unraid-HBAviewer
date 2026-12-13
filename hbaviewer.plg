@@ -4,13 +4,13 @@
 <!ENTITY author    "FugginOld">
 <!ENTITY version   "2026.09.19">
 <!ENTITY launch    "Tools/HBAviewer_Monitor">
-<!ENTITY pluginURL "https://raw.githubusercontent.com/Fuggin-Unraid/Unraid-HBAviewer/main/hbaviewer.plg">
-<!ENTITY pkgURL    "https://github.com/Fuggin-Unraid/Unraid-HBAviewer/releases/download/2026.09.19/hbaviewer.txz">
+<!ENTITY pluginURL "https://raw.githubusercontent.com/FugginOld-Unraid/Unraid-HBAviewer/main/hbaviewer.plg">
+<!ENTITY pkgURL    "https://github.com/FugginOld-Unraid/Unraid-HBAviewer/releases/download/2026.09.19/hbaviewer.txz">
 <!ENTITY md5       "508c735b3fd50a1171b3fcde39737a89">
 <!ENTITY icon      "hbaviewer.png">
 ]>
 
-<PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="&icon;" support="https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues">
+<PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" icon="&icon;" support="https://github.com/FugginOld-Unraid/Unraid-HBAviewer/issues">
 
 <CHANGES>
 ###2026.09.19###
@@ -164,7 +164,7 @@ existing structure and tests.
 hardware. techanonymous verified their original code on their own 9600-24i;
 that is a real and useful data point, but it is not the same claim as this
 repo having tested it. Treat this release as beta for SAS4 owners and report
-back on [issue #19](https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/19).
+back on [issue #19](https://github.com/FugginOld-Unraid/Unraid-HBAviewer/issues/19).
 
 **Added**
 - Every tab except the firmware Event Log works against the Lite StorCLI2

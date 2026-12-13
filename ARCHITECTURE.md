@@ -389,7 +389,7 @@ Unraid clients poll the `.plg` on `main`, so that patch commit is what ships.
 # on the box, from a CLEAN fetch -- the rm -rf matters, a stale checkout
 # rebuilds the wrong commit and installs it without complaint
 cd /tmp && rm -rf hbav-build && mkdir hbav-build && cd hbav-build
-curl -fsSL https://github.com/Fuggin-Unraid/Unraid-HBAviewer/archive/refs/heads/<branch>.tar.gz   | tar xz --strip-components=1
+curl -fsSL https://github.com/FugginOld-Unraid/Unraid-HBAviewer/archive/refs/heads/<branch>.tar.gz   | tar xz --strip-components=1
 bash build.sh
 cp releases/hbaviewer.txz /tmp/hbaviewer.txz
 bash docs/install-verify.sh
