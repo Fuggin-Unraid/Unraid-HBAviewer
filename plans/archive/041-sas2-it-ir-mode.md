@@ -22,7 +22,7 @@
 - **Depends on**: none
 - **Category**: bug
 - **Planned at**: `72bca3a`, 2026-08-03
-- **Issue**: https://github.com/FugginOld/Unraid-HBAviewer/issues/10
+- **Issue**: https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/10
 
 ## Why this matters
 

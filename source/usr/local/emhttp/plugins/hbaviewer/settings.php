@@ -473,7 +473,7 @@ foreach ($bands as $floor => $label) {
              Neither setting is persisted: both are per-download choices. */ ?>
     <div class="lu-s-card">
       <h3>Diagnostic Bundle</h3>
-      <p style="font-size:12px;color:var(--text);margin:0 0 14px">Collects everything needed to debug a controller problem &mdash; the raw storcli/lsiutil output, the sysfs state, and what HBAviewer made of both &mdash; into one archive you can attach to a <a class="lu-link" href="https://github.com/Fuggin/Unraid-HBAviewer/issues">GitHub issue</a>. Read-only: nothing is changed on your controller. Takes a few seconds.</p>
+      <p style="font-size:12px;color:var(--text);margin:0 0 14px">Collects everything needed to debug a controller problem &mdash; the raw storcli/lsiutil output, the sysfs state, and what HBAviewer made of both &mdash; into one archive you can attach to a <a class="lu-link" href="https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues">GitHub issue</a>. Read-only: nothing is changed on your controller. Takes a few seconds.</p>
       <label class="lu-toggle">
         <input type="checkbox" name="bundle_anon" checked>
         <span>Anonymise</span>

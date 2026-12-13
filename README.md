@@ -35,7 +35,7 @@ Multiple controllers are shown side by side. Both SAS and SATA drives are suppor
 > **9600-series support has not been run against real hardware in this repo.**
 > It was ported from techanonymous's `Unraid-HBAviewer-sas4` fork (MIT), whose
 > author verified it on their own 9600-24i — that is not the same claim as this
-> repo having tested it. See [issue #19](https://github.com/FugginOld/Unraid-HBAviewer/issues/19).
+> repo having tested it. See [issue #19](https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/19).
 >
 > ### Known limits on SAS4
 >
@@ -243,7 +243,7 @@ are bundled):
 2. Paste the plugin URL:
 
     ```text
-    https://raw.githubusercontent.com/FugginOld/Unraid-HBAviewer/main/hbaviewer.plg
+    https://raw.githubusercontent.com/Fuggin-Unraid/Unraid-HBAviewer/main/hbaviewer.plg
     ```
 
 3. Click **Install**
@@ -334,7 +334,7 @@ the page fills in automatically when it's ready (no blank hang, no timeout).
 ## Building from source
 
 ```bash
-git clone https://github.com/FugginOld/Unraid-HBAviewer.git
+git clone https://github.com/Fuggin-Unraid/Unraid-HBAviewer.git
 cd Unraid-HBAviewer
 
 # Fetch the lsiutil binary and build the .txz (see build.sh for details)

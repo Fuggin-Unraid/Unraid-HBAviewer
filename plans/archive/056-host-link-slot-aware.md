@@ -20,7 +20,7 @@
 ## Status
 
 Not started. Closes **#13** and the Host Link half of the **#14** follow-up
-comment ([comment 5207141796](https://github.com/FugginOld/Unraid-HBAviewer/issues/14#issuecomment-5207141796)).
+comment ([comment 5207141796](https://github.com/Fuggin-Unraid/Unraid-HBAviewer/issues/14#issuecomment-5207141796)).
 
 ## The reports, and what they have in common
 
